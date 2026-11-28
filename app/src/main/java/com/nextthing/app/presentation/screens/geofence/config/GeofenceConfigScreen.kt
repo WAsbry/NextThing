@@ -12,6 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -42,8 +48,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -57,9 +63,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +81,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavController
 import com.nextthing.app.R
 import com.nextthing.app.domain.model.GeofenceLocation
@@ -91,9 +107,14 @@ fun GeofenceConfigScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.checkPermissions()
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
         val activity = context as? android.app.Activity
         viewModel.onLocationPermissionResult(
             granted = granted,
@@ -131,12 +152,12 @@ fun GeofenceConfigScreen(
         if (uiState.locationPermissionState == PermissionState.PERMANENTLY_DENIED) {
             openAppSettings()
         } else {
-            locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
 
     fun requestBackgroundPermission() {
-        if (uiState.backgroundLocationPermissionState == PermissionState.PERMANENTLY_DENIED) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || uiState.backgroundLocationPermissionState == PermissionState.PERMANENTLY_DENIED) {
             openAppSettings()
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             backgroundLocationPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
@@ -196,13 +217,12 @@ fun GeofenceConfigScreen(
                         uiState = uiState,
                         onRequestForegroundPermission = ::requestForegroundPermission,
                         onRequestBackgroundPermission = ::requestBackgroundPermission,
-                        onToggle = viewModel::toggleGlobalEnabled
+                        onToggle = viewModel::setGlobalEnabled
                     )
                 }
 
                 item {
                     LocationsSectionHeader(
-                        count = uiState.totalLocationsCount,
                         showAddAction = uiState.locations.isNotEmpty(),
                         onAddClick = { navController.navigate("geofence_location_add") }
                     )
@@ -301,7 +321,6 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun LocationsSectionHeader(
-    count: Int,
     showAddAction: Boolean,
     onAddClick: () -> Unit
 ) {
@@ -312,7 +331,7 @@ private fun LocationsSectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "地点（$count）",
+            text = "已保存地点",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = TextPrimary
@@ -331,7 +350,7 @@ private fun GeofenceServiceCard(
     uiState: GeofenceConfigUiState,
     onRequestForegroundPermission: () -> Unit,
     onRequestBackgroundPermission: () -> Unit,
-    onToggle: () -> Unit
+    onToggle: (Boolean) -> Unit
 ) {
     val needsForeground = !uiState.hasLocationPermission
     val needsBackground = uiState.hasLocationPermission &&
@@ -397,16 +416,17 @@ private fun GeofenceServiceCard(
                     )
                 }
 
-                if (!needsForeground && !needsBackground) {
+                if (uiState.isGlobalEnabled || (!needsForeground && !needsBackground)) {
                     Switch(
                         checked = uiState.isGlobalEnabled,
-                        onCheckedChange = { onToggle() },
+                        onCheckedChange = onToggle,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = Primary
                         )
                     )
-                } else {
+                }
+                if (needsForeground || needsBackground) {
                     TextButton(
                         onClick = if (needsForeground) onRequestForegroundPermission else onRequestBackgroundPermission
                     ) {
@@ -435,6 +455,7 @@ private fun GeofenceLocationItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -455,13 +476,20 @@ private fun GeofenceLocationItem(
             GeofenceLocationSummary(
                 location = location,
                 defaultRadius = defaultRadius,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                showFrequentBadge = false
             )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "查看地点详情",
-                tint = TextMuted
-            )
+            Column(
+                modifier = Modifier.fillMaxHeight().width(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (location.isFrequent) {
+                    // The outlined star occupies about 18dp of the vector's 24dp viewport.
+                    Icon(painterResource(R.drawable.icon_geofence_star), "常用地点", Modifier.size(24.dp), tint = Warning)
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "查看地点详情", tint = TextMuted)
+            }
         }
     }
 }
@@ -555,22 +583,14 @@ private fun AdvancedSettingsCard(
 
             if (isExpanded) {
                 HorizontalDivider(color = Border)
-                SliderSetting(
-                    title = "默认围栏半径",
-                    valueText = "$defaultRadius 米",
-                    value = defaultRadius.toFloat(),
-                    valueRange = 50f..5000f,
-                    steps = 98,
-                    onValueChange = { onRadiusChange(it.toInt()) }
+                DistanceSetting(
+                    title = "默认围栏半径", description = "使用默认设置的地点，按这个半径划定围栏。",
+                    value = defaultRadius, range = 50..5000, step = 50, onConfirm = onRadiusChange
                 )
                 HorizontalDivider(color = Border)
-                SliderSetting(
-                    title = "定位精度阈值",
-                    valueText = "$accuracyThreshold 米",
-                    value = accuracyThreshold.toFloat(),
-                    valueRange = 10f..500f,
-                    steps = 48,
-                    onValueChange = { onAccuracyChange(it.toInt()) }
+                DistanceSetting(
+                    title = "定位精度阈值", description = "定位误差超过这个值时，跳过本次围栏判断。",
+                    value = accuracyThreshold, range = 10..500, step = 10, onConfirm = onAccuracyChange
                 )
                 HorizontalDivider(color = Border)
                 Row(
@@ -603,25 +623,83 @@ private fun AdvancedSettingsCard(
 }
 
 @Composable
-private fun SliderSetting(
+@OptIn(ExperimentalMaterial3Api::class)
+private fun DistanceSetting(
     title: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    onValueChange: (Float) -> Unit
+    description: String,
+    value: Int,
+    range: IntRange,
+    step: Int,
+    onConfirm: (Int) -> Unit
 ) {
-    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable { editing = true }.heightIn(min = 52.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
             Text(title, color = TextPrimary, modifier = Modifier.weight(1f))
-            Text(valueText, color = Primary, fontWeight = FontWeight.Medium)
+            Text("$value 米", color = Primary, fontWeight = FontWeight.Medium)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = TextMuted)
+    }
+    if (!editing) return
+
+    var draft by rememberSaveable { mutableStateOf(value.toString()) }
+    val number = draft.toIntOrNull()
+    val valid = number != null && number in range && number % step == 0
+    val current = (number ?: value).coerceIn(range)
+    ModalBottomSheet(
+        onDismissRequest = { editing = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = BgCard
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(title, color = TextPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, color = TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth().background(BgPrimary, RoundedCornerShape(8.dp)),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { draft = (((current - 1) / step) * step).coerceIn(range).toString() },
+                    enabled = current > range.first,
+                    modifier = Modifier.semantics { contentDescription = "减少${step}米" }
+                ) { Text("−", fontSize = 22.sp, color = if (current > range.first) Primary else TextMuted) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { if (it.all { digit -> digit in '0'..'9' } && it.length <= 5) draft = it },
+                        modifier = Modifier.width(76.dp).heightIn(min = 48.dp).semantics { contentDescription = "$title，单位米" },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.titleLarge.copy(color = TextPrimary, textAlign = TextAlign.Center),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        cursorBrush = SolidColor(Primary),
+                        decorationBox = { field -> Box(contentAlignment = Alignment.Center) { field() } }
+                    )
+                    Text("米", color = TextSecondary)
+                }
+                IconButton(
+                    onClick = { draft = ((current / step + 1) * step).coerceIn(range).toString() },
+                    enabled = current < range.last,
+                    modifier = Modifier.semantics { contentDescription = "增加${step}米" }
+                ) { Text("＋", fontSize = 22.sp, color = if (current < range.last) Primary else TextMuted) }
+            }
+            Text("${range.first}–${range.last} 米，每档 $step 米", color = TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { editing = false }, modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = BgPrimary, contentColor = TextPrimary)
+                ) { Text("取消") }
+                Button(
+                    onClick = { number?.let(onConfirm); editing = false }, enabled = valid,
+                    modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary, contentColor = Color.White)
+                ) { Text("确定") }
+            }
         }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            colors = SliderDefaults.colors(thumbColor = Primary, activeTrackColor = Primary)
-        )
     }
 }

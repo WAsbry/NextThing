@@ -148,7 +148,7 @@ private fun Modifier.mineSubPageBackground(): Modifier = drawBehind {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun MineSubPageScaffold(
+internal fun MineSubPageScaffold(
     title: String,
     onBackPressed: () -> Unit,
     content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit
@@ -311,6 +311,7 @@ data class BriefingSettingsUiState(
     val isLoading: Boolean = true,
     val generationState: BriefingGenerationState = BriefingGenerationState.IDLE,
     val generationType: BriefingType? = null,
+    val generatedReportId: String? = null,
     val message: String? = null,
     val needsNotificationSettings: Boolean = false
 )
@@ -345,6 +346,7 @@ class BriefingSettingsViewModel @Inject constructor(
                     latest.copy(
                         generationState = current.generationState,
                         generationType = current.generationType,
+                        generatedReportId = current.generatedReportId,
                         message = current.message,
                         needsNotificationSettings = current.needsNotificationSettings
                     )
@@ -423,6 +425,7 @@ class BriefingSettingsViewModel @Inject constructor(
             it.copy(
                 generationState = BriefingGenerationState.RUNNING,
                 generationType = type,
+                generatedReportId = null,
                 message = null
             )
         }
@@ -438,13 +441,15 @@ class BriefingSettingsViewModel @Inject constructor(
                 } while (!workInfo.state.isFinished)
                 workInfo
             }.onSuccess { workInfo ->
-                val succeeded = workInfo.state == WorkInfo.State.SUCCEEDED
+                val reportId = workInfo.outputData.getString(com.nextthing.app.work.DailyBriefingWorker.KEY_REPORT_ID)
+                val succeeded = workInfo.state == WorkInfo.State.SUCCEEDED && reportId != null
                 _uiState.update {
                     it.copy(
                         generationState = if (succeeded) BriefingGenerationState.SUCCESS else BriefingGenerationState.ERROR,
+                        generatedReportId = if (succeeded) reportId else null,
                         generationType = null,
                         message = if (succeeded) {
-                            "${type.displayName()}已生成，请在通知中查看"
+                            "${type.displayName()}已生成"
                         } else {
                             "${type.displayName()}生成失败，请重试"
                         }
@@ -466,6 +471,7 @@ class BriefingSettingsViewModel @Inject constructor(
     fun consumeMessage() {
         _uiState.update {
             it.copy(
+                generatedReportId = null,
                 message = null,
                 needsNotificationSettings = false,
                 generationState = if (it.generationState == BriefingGenerationState.RUNNING) {
@@ -491,6 +497,7 @@ class BriefingSettingsViewModel @Inject constructor(
 @Composable
 fun BriefingSettingsScreen(
     onBackPressed: () -> Unit,
+    onOpenReport: (String) -> Unit,
     viewModel: BriefingSettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -502,7 +509,12 @@ fun BriefingSettingsScreen(
         val message = uiState.message ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
             message = message,
-            actionLabel = if (uiState.needsNotificationSettings) "前往设置" else null
+            actionLabel = when {
+                uiState.needsNotificationSettings -> "前往设置"
+                uiState.generatedReportId != null -> "查看全文"
+                else -> null
+            },
+            duration = androidx.compose.material3.SnackbarDuration.Long
         )
         if (result == SnackbarResult.ActionPerformed && uiState.needsNotificationSettings) {
             context.startActivity(
@@ -510,7 +522,9 @@ fun BriefingSettingsScreen(
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             )
         }
+        val reportId = uiState.generatedReportId
         viewModel.consumeMessage()
+        if (result == SnackbarResult.ActionPerformed && reportId != null) onOpenReport(reportId)
     }
 
     editingType?.let { type ->

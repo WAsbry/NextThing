@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.nextthing.app.data.local.BriefingReport
+import com.nextthing.app.data.local.BriefingReportStore
 import com.nextthing.app.data.preferences.BriefingPreferences
 import com.nextthing.app.domain.model.TaskStatus
 import com.nextthing.app.domain.repository.TaskRepository
@@ -13,6 +16,8 @@ import com.nextthing.app.util.NotificationHelper
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import timber.log.Timber
 import java.time.LocalDate
@@ -32,6 +37,7 @@ class DailyBriefingWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_BRIEFING_TYPE = "briefing_type"
+        const val KEY_REPORT_ID = "briefing_report_id"
         private const val TAG = "AI-Briefing"
     }
 
@@ -58,7 +64,6 @@ class DailyBriefingWorker @AssistedInject constructor(
             Timber.tag(TAG).d("开始生成${if (type == BriefingType.MORNING) "早报" else "晚报"}")
 
             val taskData = buildTaskData(type)
-            val title = if (type == BriefingType.MORNING) "☀️ 早安简报" else "🌙 晚安简报"
 
             val content = briefingGenerator.generateBriefing(type, taskData)
                 .getOrElse { error ->
@@ -67,8 +72,12 @@ class DailyBriefingWorker @AssistedInject constructor(
                     buildFallbackBriefing(type, taskData)
                 }
 
-            notificationHelper.showBriefingNotification(title, content)
-            Result.success()
+            val report = BriefingReport(type, System.currentTimeMillis(), content.ifBlank { buildFallbackBriefing(type, taskData) })
+            val reportId = withContext(Dispatchers.IO) {
+                BriefingReportStore(applicationContext.filesDir).save(report)
+            }
+            notificationHelper.showBriefingNotification(type, reportId)
+            Result.success(workDataOf(KEY_REPORT_ID to reportId))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

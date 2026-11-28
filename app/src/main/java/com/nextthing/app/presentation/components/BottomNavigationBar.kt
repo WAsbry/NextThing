@@ -30,6 +30,7 @@ fun BottomNavigationBar(
     val items = listOf(
         BottomNavEntry(R.drawable.icon_home, "首页", Screen.Today.route, currentRoute == Screen.Today.route),
         BottomNavEntry(R.drawable.icon_task, "任务", Screen.Tasks.route, currentRoute == Screen.Tasks.route || currentRoute == Screen.TasksCalendar.route),
+        BottomNavEntry(R.drawable.icon_mine_ai, "AI", Screen.AIChat.route, currentRoute == Screen.AIChat.route),
         BottomNavEntry(R.drawable.icon_create, "创建", Screen.CreateTask.route, currentRoute == Screen.CreateTask.route),
         BottomNavEntry(R.drawable.icon_stats, "统计", Screen.Stats.route, currentRoute == Screen.Stats.route),
         BottomNavEntry(R.drawable.icon_profile, "我的", Screen.Settings.route, currentRoute == Screen.Settings.route)
@@ -97,10 +98,10 @@ private fun BottomNavItem(
         ) {
             Text(
                 text = item.label,
-                color = Color(0xFF98A2B3),
+                color = if (item.isSelected) Color(0xFF2563EB) else Color(0xFF98A2B3),
                 fontSize = 11.sp,
                 lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (item.isSelected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )

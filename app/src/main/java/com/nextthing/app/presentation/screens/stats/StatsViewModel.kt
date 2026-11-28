@@ -2550,7 +2550,7 @@ class StatsViewModel @Inject constructor(
         // 计算每个任务的延迟天数
         val delayDaysMap = overdueTasks.map { task ->
             val delayDays = java.time.temporal.ChronoUnit.DAYS.between(
-                task.dueDate,
+                task.dueDate!!.toLocalDate(),
                 task.completedAt!!.toLocalDate()
             ).toInt()
             task to delayDays

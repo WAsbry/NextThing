@@ -31,7 +31,11 @@ class BackendAiRunClient @Inject constructor(
         .readTimeout(STREAM_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
 
-    suspend fun complete(message: String, sessionId: String?): String = withContext(Dispatchers.IO) {
+    suspend fun complete(
+        message: String,
+        sessionId: String?,
+        onPartial: suspend (String) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) {
         val run = backendApi.createRun(AIRunCreateRequest(sessionId, message))
         val collector = AiRunEventCollector(gson, MAX_RESPONSE_CHARS)
         var reconnectCount = 0
@@ -39,12 +43,14 @@ class BackendAiRunClient @Inject constructor(
         while (!collector.isTerminal) {
             currentCoroutineContext().ensureActive()
             try {
-                streamOnce(run.runId, collector)
+                streamOnce(run.runId, collector, onPartial)
                 if (!collector.isTerminal) {
                     throw EOFException("AI 流在完成前中断")
                 }
             } catch (error: IOException) {
                 currentCoroutineContext().ensureActive()
+                // 断线前可能还有被节流的文字，保留已收到的内容。
+                if (collector.textLength > 0) onPartial(collector.partialText())
                 if (reconnectCount >= MAX_RECONNECTS) throw error
                 delay(RECONNECT_DELAYS_MS[reconnectCount])
                 reconnectCount++
@@ -54,7 +60,24 @@ class BackendAiRunClient @Inject constructor(
         collector.result()
     }
 
-    private suspend fun streamOnce(runId: String, collector: AiRunEventCollector) {
+    private suspend fun streamOnce(
+        runId: String,
+        collector: AiRunEventCollector,
+        onPartial: suspend (String) -> Unit
+    ) {
+        var emittedLength = collector.textLength
+        var lastEmissionNanos = 0L
+        suspend fun acceptFrame(frame: SseFrame) {
+            collector.accept(frame)
+            val now = System.nanoTime()
+            // 限制页面刷新频率；终止事件立即交付剩余文字。
+            if (collector.textLength != emittedLength &&
+                (collector.isTerminal || now - lastEmissionNanos >= 80_000_000L)) {
+                onPartial(collector.partialText())
+                emittedLength = collector.textLength
+                lastEmissionNanos = now
+            }
+        }
         val request = Request.Builder()
             .url("${BuildConfig.BACKEND_BASE_URL}api/ai/runs/$runId/stream")
             .header("Accept", "text/event-stream")
@@ -79,10 +102,10 @@ class BackendAiRunClient @Inject constructor(
                 val source = body.source()
                 while (!source.exhausted()) {
                     currentCoroutineContext().ensureActive()
-                    parser.accept(source.readUtf8Line() ?: break)?.let(collector::accept)
+                    parser.accept(source.readUtf8Line() ?: break)?.let { acceptFrame(it) }
                     if (collector.isTerminal) return
                 }
-                parser.finish()?.let(collector::accept)
+                parser.finish()?.let { acceptFrame(it) }
             }
         } finally {
             cancellation.dispose()
@@ -152,6 +175,9 @@ internal class AiRunEventCollector(
     var isTerminal: Boolean = false
         private set
     private var failure: String? = null
+
+    val textLength: Int get() = text.length
+    fun partialText(): String = text.toString()
 
     fun accept(frame: SseFrame) {
         val eventId = frame.id ?: return

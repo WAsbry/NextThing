@@ -25,7 +25,6 @@ class GeofenceConfigViewModel @Inject constructor(
     val uiState: StateFlow<GeofenceConfigUiState> = _uiState.asStateFlow()
 
     init {
-        checkPermissions()
         loadData()
     }
 
@@ -34,6 +33,12 @@ class GeofenceConfigViewModel @Inject constructor(
     /**
      * 检查权限状态
      */
+    private fun PermissionState.withGrant(granted: Boolean): PermissionState = when {
+        granted -> PermissionState.GRANTED
+        this == PermissionState.GRANTED -> PermissionState.NOT_REQUESTED
+        else -> this
+    }
+
     fun checkPermissions() {
         viewModelScope.launch {
             try {
@@ -42,8 +47,8 @@ class GeofenceConfigViewModel @Inject constructor(
 
                 _uiState.update {
                     it.copy(
-                        locationPermissionState = if (hasLocation) PermissionState.GRANTED else PermissionState.NOT_REQUESTED,
-                        backgroundLocationPermissionState = if (hasBackground) PermissionState.GRANTED else PermissionState.NOT_REQUESTED
+                        locationPermissionState = it.locationPermissionState.withGrant(hasLocation),
+                        backgroundLocationPermissionState = it.backgroundLocationPermissionState.withGrant(hasBackground)
                     )
                 }
 
@@ -239,20 +244,18 @@ class GeofenceConfigViewModel @Inject constructor(
     /**
      * 切换全局开关
      */
-    fun toggleGlobalEnabled() {
+    fun setGlobalEnabled(newValue: Boolean) {
         viewModelScope.launch {
             try {
-                // 检查权限
-                if (!geofenceManager.hasLocationPermission()) {
+                if (newValue && !geofenceManager.hasLocationPermission()) {
                     showErrorMessage("请先授予位置权限")
                     return@launch
                 }
-                if (!geofenceManager.hasBackgroundLocationPermission()) {
+                if (newValue && !geofenceManager.hasBackgroundLocationPermission()) {
                     showErrorMessage("请先授予后台位置权限")
                     return@launch
                 }
 
-                val newValue = !_uiState.value.isGlobalEnabled
                 val result = geofenceUseCases.updateGeofenceConfig.updateGlobalEnabled(newValue)
 
                 if (result.isSuccess) {

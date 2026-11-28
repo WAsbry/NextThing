@@ -20,6 +20,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.nextthing.app.R
+import com.nextthing.app.MainActivity
+import com.nextthing.app.data.local.reportTitle
+import com.nextthing.app.domain.service.AIBriefingGenerator.BriefingType
 import com.nextthing.app.domain.model.NotificationStrategy
 import com.nextthing.app.domain.model.PresetAudio
 import com.nextthing.app.domain.model.SoundSetting
@@ -188,16 +191,18 @@ class NotificationHelper @Inject constructor(
         }
     }
 
-    fun showBriefingNotification(title: String, content: String) {
-        val pendingIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-            PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun showBriefingNotification(type: BriefingType, reportId: String) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_BRIEFING
+            data = Uri.Builder().scheme("nextthing").authority("briefing").appendPath(reportId).build()
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
+        val pendingIntent = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
 
         val notification = NotificationCompat.Builder(context, BRIEFING_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(content)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setContentTitle(type.reportTitle)
+            .setContentText("已生成，点此查看全文")
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -205,13 +210,12 @@ class NotificationHelper @Inject constructor(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
-                NotificationManagerCompat.from(context).notify(9001, notification)
+                NotificationManagerCompat.from(context).notify(type.name, 9001, notification)
             }
         } else {
-            NotificationManagerCompat.from(context).notify(9001, notification)
+            NotificationManagerCompat.from(context).notify(type.name, 9001, notification)
         }
 
-        Timber.tag("AI-Briefing").d("简报通知已显示: $title")
     }
 
     /**
