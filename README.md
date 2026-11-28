@@ -8,6 +8,8 @@
 [![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4)](https://developer.android.com/jetpack/compose)
 [![License](https://img.shields.io/badge/license-MIT-0A84FF)](LICENSE)
 
+**服务端源码 / Backend** · [NextThing-Server](https://github.com/WAsbry/NextThing-Server)
+
 ## 中文
 
 ### 这是什么
