@@ -52,7 +52,9 @@ NextThing 把“任务、提醒、地点、复盘”放进一个个人执行流�
 
 ### 下载与体验
 
-请在 [GitHub Releases](https://github.com/WAsbry/NextThing/releases) 下载最新 APK。
+- **手机安装**：[下载最新版签名 APK](https://github.com/WAsbry/NextThing/releases/latest/download/NextThing-release.apk)。适用于 Android 7.0 及以上的 ARM64 设备，端侧模型已内置。
+- **源码构建**：[下载模型资源包（ZIP）](https://github.com/WAsbry/NextThing/releases/download/v0.1.0-beta.1/NextThing-models-v0.1.0-beta.1.zip)。将压缩包中的 `models/` 目录解压到 `app/src/main/assets/`。该模型包与 v1.0.1 使用的模型一致。
+
 首次使用地点、通知或语音能力时，Android 会请求对应权限；拒绝权限不会影响基础任务管理，但会限制相关增强功能。
 
 ---
@@ -78,7 +80,8 @@ NextThing is a personal execution companion. It turns an intention into an actio
 
 ### Get the APK
 
-Download the latest build from [GitHub Releases](https://github.com/WAsbry/NextThing/releases). Device permissions are requested only when a feature needs them. Core task management remains available without optional voice-model assets.
+- **Install on Android** — [Download the latest signed APK](https://github.com/WAsbry/NextThing/releases/latest/download/NextThing-release.apk) for ARM64 devices running Android 7.0 or later. The APK includes the on-device models.
+- **Build from source** — [Download the model assets (ZIP)](https://github.com/WAsbry/NextThing/releases/download/v0.1.0-beta.1/NextThing-models-v0.1.0-beta.1.zip) and extract the `models/` folder into `app/src/main/assets/`. These are the same models used in v1.0.1.
 
 ---
 
