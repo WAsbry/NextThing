@@ -1,6 +1,6 @@
 # NextThing
 
-> **中文**：NextThing 是一款面向个人的 Android 智能任务管理应用，帮助你把事情记录下来，在合适的时间或地点提醒你，并用统计与复盘看清执行变化。
+> NextThing 是一款面向个人的 Android 智能任务管理应用，帮助你把事情记录下来，在合适的时间或地点提醒你，并用统计与复盘看清执行变化。
 > **English**: NextThing is an Android smart task manager for capturing work, acting at the right time or place, and reviewing execution results.
 
 [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android)](https://www.android.com/)
@@ -9,8 +9,6 @@
 [![License](https://img.shields.io/badge/license-MIT-0A84FF)](LICENSE)
 
 **服务端源码 / Backend** · [NextThing-Server](https://github.com/WAsbry/NextThing-Server)
-
-## 中文
 
 ### 这是什么
 
