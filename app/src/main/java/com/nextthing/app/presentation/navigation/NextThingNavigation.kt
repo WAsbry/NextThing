@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -13,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -27,6 +29,7 @@ import com.nextthing.app.presentation.screens.today.TodayScreen
 import com.nextthing.app.presentation.screens.today.TodayViewModel
 import com.nextthing.app.presentation.screens.aiassistant.AiAssistantScreen
 import com.nextthing.app.presentation.screens.aiassistant.AiAssistantViewModel
+import com.nextthing.app.presentation.screens.aichat.AiChatScreen
 import com.nextthing.app.presentation.screens.tasks.TasksScreen
 import com.nextthing.app.presentation.screens.tasks.TasksViewModel
 import com.nextthing.app.presentation.screens.tasks.TaskView
@@ -40,6 +43,7 @@ import com.nextthing.app.presentation.screens.settings.SettingsScreen
 import com.nextthing.app.presentation.screens.settings.SettingsViewModel
 import com.nextthing.app.presentation.screens.settings.AIConfigScreen
 import com.nextthing.app.presentation.screens.settings.BriefingSettingsScreen
+import com.nextthing.app.presentation.screens.settings.BriefingReportScreen
 import com.nextthing.app.presentation.screens.settings.ExportDataScreen
 import com.nextthing.app.presentation.screens.settings.ReminderStrategyScreen
 import com.nextthing.app.presentation.screens.settings.ThemeSettingsScreen
@@ -77,17 +81,31 @@ import com.nextthing.app.util.ToastHelper
 @Composable
 fun NextThingNavigation(
     navController: NavHostController,
-    userUseCases: UserUseCases
+    userUseCases: UserUseCases,
+    pendingReportId: String?,
+    onReportOpened: () -> Unit
 ) {
     val context = LocalContext.current
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    LaunchedEffect(pendingReportId, currentRoute) {
+        val id = pendingReportId ?: return@LaunchedEffect
+        if (currentRoute == null || currentRoute == Screen.Splash.route || currentRoute == Screen.Login.route) return@LaunchedEffect
+        if (currentRoute == Screen.Today.route) navController.navigate(Screen.BriefingSettings.route)
+        if (currentRoute != Screen.BriefingReport.route || navBackStackEntry?.arguments?.getString("reportId") != id) {
+            navController.navigate(Screen.BriefingReport.forId(id)) {
+                if (currentRoute == Screen.BriefingReport.route) popUpTo(Screen.BriefingReport.route) { inclusive = true }
+            }
+        }
+        onReportOpened()
+    }
     val isMineSubPage = currentRoute == Screen.UserInfo.route
         || currentRoute == Screen.Achievement.route
         || currentRoute == Screen.ViewPreferences.route
         || currentRoute == Screen.ThemeSettings.route
         || currentRoute == Screen.AIConfig.route
         || currentRoute == Screen.BriefingSettings.route
+        || currentRoute == Screen.BriefingReport.route
         || currentRoute == Screen.ReminderStrategy.route
         || currentRoute == Screen.ExportData.route
         || currentRoute == Screen.Sync.route
@@ -102,6 +120,7 @@ fun NextThingNavigation(
     Scaffold(
         bottomBar = {
             val hideBottomBar = currentRoute == Screen.Focus.route
+                || currentRoute == Screen.AIChat.route
                 || currentRoute == Screen.Login.route
                 || currentRoute == Screen.Splash.route
                 || currentRoute == Screen.CreateTask.route
@@ -119,7 +138,10 @@ fun NextThingNavigation(
                     currentRoute = currentRoute,
                     onNavigate = { route ->
                         navController.navigate(route) {
-                            popUpTo(Screen.Today.route) { saveState = true }
+                            // 聊天页作为独立页面压栈，返回时回到实际进入的页面。
+                            if (route != Screen.AIChat.route) {
+                                popUpTo(Screen.Today.route) { saveState = true }
+                            }
                             launchSingleTop = true
                             restoreState = true
                         }
@@ -130,6 +152,9 @@ fun NextThingNavigation(
     ) { paddingValues ->
         val navHostModifier = if (isMineSubPage) {
             Modifier
+        } else if (currentRoute == Screen.AIChat.route) {
+            // 外层已让出系统栏空间，聊天页只补键盘剩余高度。
+            Modifier.padding(paddingValues).consumeWindowInsets(paddingValues)
         } else {
             Modifier.padding(paddingValues)
         }
@@ -181,6 +206,18 @@ fun NextThingNavigation(
                     onNavigateToCalendar = {
                         navController.navigate(Screen.TasksCalendar.route)
                     }
+                )
+            }
+
+            composable(Screen.AIChat.route) {
+                AiChatScreen(
+                    onBack = {
+                        if (!navController.popBackStack()) {
+                            navController.navigate(Screen.Today.route) { launchSingleTop = true }
+                        }
+                    },
+                    onLogin = { navController.navigate(Screen.Login.route) },
+                    onOpenSync = { navController.navigate(Screen.Sync.route) }
                 )
             }
 
@@ -524,6 +561,14 @@ fun NextThingNavigation(
 
             composable(Screen.BriefingSettings.route) {
                 BriefingSettingsScreen(
+                    onOpenReport = { navController.navigate(Screen.BriefingReport.forId(it)) { launchSingleTop = true } },
+                    onBackPressed = { navController.popBackStack() }
+                )
+            }
+
+            composable(Screen.BriefingReport.route) { entry ->
+                BriefingReportScreen(
+                    reportId = entry.arguments?.getString("reportId").orEmpty(),
                     onBackPressed = { navController.popBackStack() }
                 )
             }
@@ -782,6 +827,7 @@ sealed class Screen(val route: String, val title: String, val icon: String) {
     object Tasks : Screen("tasks", "任务", "list")
     object TasksCalendar : Screen("tasks_calendar", "任务日历", "calendar")
     object AIAssistant : Screen("ai_assistant", "AI 助手", "ai")
+    object AIChat : Screen("ai_chat", "AI 聊天", "ai")
     object CreateTask : Screen("create_task", "创建", "add")
     object CreateLocation : Screen("create_location", "新建地点", "location")
     object CreateNotificationStrategy : Screen("create_notification_strategy", "新建通知策略", "notification") {
@@ -805,6 +851,9 @@ sealed class Screen(val route: String, val title: String, val icon: String) {
     object ThemeSettings : Screen("theme_settings", "主题设置", "theme")
     object AIConfig : Screen("ai_config", "AI 智能助手", "ai")
     object BriefingSettings : Screen("briefing_settings", "智能早晚报", "briefing")
+    object BriefingReport : Screen("briefing_report/{reportId}", "简报详情", "briefing") {
+        fun forId(id: String) = "briefing_report/$id"
+    }
     object ReminderStrategy : Screen("reminder_strategy", "提醒策略", "reminder")
     object ExportData : Screen("export_data", "导出数据", "export")
     object Calendar : Screen("calendar", "日历", "calendar")

@@ -46,6 +46,8 @@ val hasReleaseSigning = releaseKeystoreFile.isFile &&
 android {
     namespace = "com.nextthing.app"
     compileSdk = 34
+    // 真机仪器测试使用独立 smoke 包（com.nextthing.app.smoke），不覆盖用户安装的 release 包。
+    testBuildType = "smoke"
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -188,6 +190,13 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.ui:ui-tooling-preview")
 
+    // 聊天回复：CommonMark 解析及 GitHub 风格表格、删除线、自动链接。
+    val commonmarkVersion = "0.25.1"
+    implementation("org.commonmark:commonmark:$commonmarkVersion")
+    implementation("org.commonmark:commonmark-ext-gfm-tables:$commonmarkVersion")
+    implementation("org.commonmark:commonmark-ext-gfm-strikethrough:$commonmarkVersion")
+    implementation("org.commonmark:commonmark-ext-autolink:$commonmarkVersion")
+
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.7.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
@@ -265,8 +274,6 @@ dependencies {
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation("com.google.dagger:hilt-android-testing:2.48.1")
     kspAndroidTest("com.google.dagger:hilt-compiler:2.48.1")
 

@@ -35,7 +35,8 @@ fun GeofenceLocationSummary(
     location: GeofenceLocation,
     defaultRadius: Int,
     modifier: Modifier = Modifier,
-    selected: Boolean = false
+    selected: Boolean = false,
+    showFrequentBadge: Boolean = true
 ) {
     Column(
         modifier = modifier,
@@ -54,7 +55,7 @@ fun GeofenceLocationSummary(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            if (location.isFrequent) {
+            if (showFrequentBadge && location.isFrequent) {
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     painter = painterResource(R.drawable.icon_geofence_star),

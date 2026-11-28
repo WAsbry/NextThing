@@ -5,7 +5,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.ContextCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.nextthing.app.receiver.GeofenceBroadcastReceiver
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
@@ -17,6 +19,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import timber.log.Timber
 import kotlin.coroutines.resume
+
+private fun Context.hasPreciseLocation(): Boolean =
+    ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+private fun Context.hasBackgroundLocation(): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
 
 /**
  * 地理围栏管理器
@@ -94,7 +105,9 @@ interface GeofenceManager {
  * 围栏提醒统一由本地任务检查（高德定位 + Worker）驱动。
  * 保留此适配器是为了兼容既有调用点，并确保不会再向 Google Play Services 注册围栏。
  */
-class WorkerOnlyGeofenceManager @javax.inject.Inject constructor() : GeofenceManager {
+class WorkerOnlyGeofenceManager @javax.inject.Inject constructor(
+    @ApplicationContext private val context: Context
+) : GeofenceManager {
     override suspend fun registerGeofence(
         locationId: String,
         latitude: Double,
@@ -111,9 +124,9 @@ class WorkerOnlyGeofenceManager @javax.inject.Inject constructor() : GeofenceMan
 
     override suspend fun removeAllGeofences(): Result<Unit> = Result.success(Unit)
 
-    override fun hasLocationPermission(): Boolean = false
+    override fun hasLocationPermission(): Boolean = context.hasPreciseLocation()
 
-    override fun hasBackgroundLocationPermission(): Boolean = false
+    override fun hasBackgroundLocationPermission(): Boolean = context.hasBackgroundLocation()
 }
 
 /**
@@ -341,24 +354,9 @@ class GeofenceManagerImpl(
         }
     }
 
-    override fun hasLocationPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-    }
+    override fun hasLocationPermission(): Boolean = context.hasPreciseLocation()
 
-    override fun hasBackgroundLocationPermission(): Boolean {
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            // Android 10 以下不需要后台位置权限
-            true
-        }
-    }
+    override fun hasBackgroundLocationPermission(): Boolean = context.hasBackgroundLocation()
 
     // ========== 辅助方法 ==========
 

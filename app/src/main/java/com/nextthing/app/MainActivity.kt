@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation.compose.rememberNavController
 import com.nextthing.app.data.preferences.ThemePreferences
+import com.nextthing.app.data.local.BriefingReportStore
 import com.nextthing.app.domain.model.ThemeMode
 import com.nextthing.app.presentation.navigation.NextThingNavigation
 import com.nextthing.app.performance.StartupTracker
@@ -35,6 +36,29 @@ val LocalPermissionLauncher = staticCompositionLocalOf<ActivityResultLauncher<Ar
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_OPEN_BRIEFING = "com.nextthing.app.OPEN_BRIEFING"
+        private const val STATE_PENDING_REPORT = "pending_briefing_report"
+    }
+
+    private var pendingReportId by mutableStateOf<String?>(null)
+
+    private fun reportIdFrom(intent: Intent?): String? {
+        if (intent?.action != ACTION_OPEN_BRIEFING) return null
+        val uri = intent.data ?: return null
+        if (uri.scheme != "nextthing" || uri.host != "briefing" || uri.pathSegments.size != 1) return null
+        return uri.lastPathSegment?.takeIf(BriefingReportStore::isReportId)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        reportIdFrom(intent)?.let { pendingReportId = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PENDING_REPORT, pendingReportId)
+    }
 
     @Inject
     lateinit var userUseCases: UserUseCases
@@ -53,6 +77,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingReportId = if (savedInstanceState == null) reportIdFrom(intent) else savedInstanceState.getString(STATE_PENDING_REPORT)
         StartupTracker.record("activity_onCreate")
 
         // 初始化位置权限请求器
@@ -99,7 +124,9 @@ class MainActivity : ComponentActivity() {
                             notificationPermissionLauncher = notificationPermissionLauncher,
                             startupTraceDao = startupTraceDao,
                             activity = this,
-                            permissionCallbackTrigger = permissionCallbackTrigger
+                            permissionCallbackTrigger = permissionCallbackTrigger,
+                            pendingReportId = pendingReportId,
+                            onReportOpened = { pendingReportId = null }
                         )
                     }
                 }
@@ -115,7 +142,9 @@ fun NextThingApp(
     notificationPermissionLauncher: ActivityResultLauncher<String>?,
     startupTraceDao: StartupTraceDao,
     activity: ComponentActivity,
-    permissionCallbackTrigger: Int = 0
+    permissionCallbackTrigger: Int = 0,
+    pendingReportId: String?,
+    onReportOpened: () -> Unit
 ) {
     val navController = rememberNavController()
 
@@ -179,7 +208,9 @@ fun NextThingApp(
     // 页面就在这里
     NextThingNavigation(
         navController = navController,
-        userUseCases = userUseCases
+        userUseCases = userUseCases,
+        pendingReportId = pendingReportId,
+        onReportOpened = onReportOpened
     )
 }
 
