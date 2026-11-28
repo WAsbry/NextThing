@@ -20,7 +20,7 @@ NextThing 把“任务、提醒、地点、复盘”放进一个个人执行流�
 
 ### 页面预览
 
-[查看可编辑的 Figma 设计稿](https://www.figma.com/design/a9f7pHofm55Le7nq6cvNjf/NextThingUI?node-id=538-2) · [对照实机截图与组件切片](https://www.figma.com/design/a9f7pHofm55Le7nq6cvNjf/NextThingUI?node-id=533-2)
+[查看可编辑的 Figma 设计稿](https://www.figma.com/design/a9f7pHofm55Le7nq6cvNjf/NextThingUI?node-id=538-8&t=FddIFW9Ihgv3RJWN-0) · [对照实机截图与组件切片](https://www.figma.com/design/a9f7pHofm55Le7nq6cvNjf/NextThingUI?node-id=533-2)
 
 | 首页 | 创建任务 |
 |:---:|:---:|
