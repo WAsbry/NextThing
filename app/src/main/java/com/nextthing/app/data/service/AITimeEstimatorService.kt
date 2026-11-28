@@ -22,13 +22,19 @@ class AITimeEstimatorService @Inject constructor(
         recentCompletedTasks: List<Task>
     ): Result<TimeEstimate> {
         return try {
-            val reply = aiCompletionClient.complete(buildPrompt(taskTitle, taskDescription, categoryName, recentCompletedTasks)).getOrThrow()
+            val history = recentCompletedTasks.take(20)
+            val reply = aiCompletionClient.complete(buildPrompt(taskTitle, taskDescription, categoryName, history)).getOrThrow()
             val obj = AIJsonHelper.parseAIJson(gson, reply)
+            val references = obj.get("referenceIds")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty().distinct()
+                .mapNotNull { id -> history.firstOrNull { it.id == id } }
+                .map { com.nextthing.app.domain.service.EstimateReference(it.title, historyMinutes(it)) }
             Result.success(
                 TimeEstimate(
                     estimatedMinutes = obj.get("estimatedMinutes")?.asInt ?: 60,
                     reasoning = obj.get("reasoning")?.asString ?: "",
-                    similarTaskCount = obj.get("similarTaskCount")?.asInt ?: 0
+                    similarTaskCount = if (references.isNotEmpty()) references.size else obj.get("similarTaskCount")?.asInt ?: 0,
+                    references = references
                 )
             )
         } catch (e: Exception) {
@@ -36,6 +42,9 @@ class AITimeEstimatorService @Inject constructor(
             Result.failure(Exception("AI time estimation failed: ${e.message}"))
         }
     }
+
+    private fun historyMinutes(task: Task): Long = if (task.actualDuration > 0) task.actualDuration.toLong()
+        else ChronoUnit.MINUTES.between(task.createdAt, task.completedAt ?: task.updatedAt).coerceAtLeast(0)
 
     private fun buildPrompt(
         taskTitle: String,
@@ -45,7 +54,8 @@ class AITimeEstimatorService @Inject constructor(
     ): String {
         return buildString {
             appendLine("Estimate how many minutes the task will take. Use similar historical completed tasks when possible.")
-            appendLine("Return only JSON: {\"estimatedMinutes\":120,\"reasoning\":\"...\",\"similarTaskCount\":3}")
+            appendLine("Explain the estimate briefly in Chinese. List only the IDs of historical tasks actually used. Use [] if none.")
+            appendLine("Return only JSON: {\"estimatedMinutes\":120,\"reasoning\":\"...\",\"similarTaskCount\":0,\"referenceIds\":[]}")
             appendLine()
             appendLine("Task title: $taskTitle")
             appendLine("Task description: ${taskDescription.ifBlank { "none" }}")
@@ -54,13 +64,8 @@ class AITimeEstimatorService @Inject constructor(
             if (recentCompletedTasks.isNotEmpty()) {
                 appendLine()
                 appendLine("Recent completed tasks:")
-                recentCompletedTasks.take(20).forEach { task ->
-                    val minutes = if (task.createdAt != null && task.updatedAt != null) {
-                        ChronoUnit.MINUTES.between(task.createdAt, task.updatedAt)
-                    } else {
-                        0L
-                    }
-                    appendLine("- ${task.title} | category=${task.category.name} | duration=${minutes}min")
+                recentCompletedTasks.forEach { task ->
+                    appendLine("- id=${task.id} | ${task.title} | category=${task.category.name} | duration=${historyMinutes(task)}min")
                 }
             }
         }

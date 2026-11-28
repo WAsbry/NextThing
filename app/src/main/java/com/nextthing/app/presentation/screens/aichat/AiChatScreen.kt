@@ -3,6 +3,7 @@ package com.nextthing.app.presentation.screens.aichat
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,12 +16,20 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ViewSidebar
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -42,23 +51,23 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-// 浅色样式对齐 ModernCreateTaskContent；深色模式保留可读的文字和背景。
 private data class ChatColors(
     val ink: Color,
     val muted: Color,
     val line: Color,
     val soft: Color,
-    val blue: Color
+    val blue: Color,
+    val onBlue: Color,
+    val highlight: Color
 )
 
 @Composable
-private fun chatColors(): ChatColors = if (BgPrimary.luminance() < 0.5f) {
-    ChatColors(TextPrimary, TextSecondary, Border, BgSecondary, Color(0xFF8DB5FF))
-} else {
-    ChatColors(
-        Color(0xFF171A20), Color(0xFF737A86), Color(0xFFE9ECF2),
-        Color(0xFFF5F6F9), Color(0xFF3478F6)
-    )
+private fun chatColors(): ChatColors {
+    val dark = BgCard.luminance() < 0.5f
+    val blue = if (dark) Color(0xFF8DB5FF) else LightAppColors.primary
+    return ChatColors(TextPrimary, TextSecondary, Border, BgSecondary, blue,
+        if (dark) BgCard else Color.White,
+        blue.copy(alpha = if (dark) 0.18f else 0.1f).compositeOver(BgCard))
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -130,6 +139,7 @@ fun AiChatScreen(
                     viewModel.selectConversation(id)
                     uiScope.launch { drawerState.close() }
                 },
+                onClose = { uiScope.launch { drawerState.close() } },
                 onNew = {
                     focus.clearFocus()
                     keyboard?.hide()
@@ -144,7 +154,7 @@ fun AiChatScreen(
                 Column {
                     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp)) {
                         Text(
-                            "NextThing",
+                            "NextThing AI",
                             modifier = Modifier.align(Alignment.Center).padding(horizontal = 80.dp, vertical = 16.dp),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
@@ -158,12 +168,12 @@ fun AiChatScreen(
                                 uiScope.launch { drawerState.open() }
                             },
                             modifier = Modifier.align(Alignment.CenterStart).size(48.dp)
-                        ) { Icon(Icons.Default.Menu, contentDescription = "打开会话列表", tint = colors.ink) }
+                        ) { Icon(Icons.Outlined.ViewSidebar, contentDescription = "打开会话列表", tint = colors.blue) }
                         TextButton(
                             onClick = { keyboard?.hide(); focus.clearFocus(); onBack() },
                             modifier = Modifier.align(Alignment.CenterEnd).heightIn(min = 48.dp),
                             colors = ButtonDefaults.textButtonColors(
-                                contentColor = colors.ink,
+                                contentColor = colors.blue,
                                 disabledContentColor = colors.muted.copy(alpha = 0.5f)
                             )
                         ) { Text("返回", fontSize = 14.sp) }
@@ -188,8 +198,8 @@ fun AiChatScreen(
                         Button(
                             onClick = onLogin,
                             modifier = Modifier.heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.ink, contentColor = BgCard)
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = colors.onBlue)
                         ) { Text("去登录") }
                     }
                 }
@@ -204,29 +214,7 @@ fun AiChatScreen(
                 }
             } else {
                 if (state.messages.isEmpty()) {
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("有什么任务需要帮忙？", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.ink)
-                        Spacer(Modifier.height(10.dp))
-                        Text("查询、安排或调整任务，都可以从这里开始。", color = colors.muted, fontSize = 13.sp, lineHeight = 20.sp)
-                        Spacer(Modifier.height(24.dp))
-                        listOf("查看未完成任务", "安排今天的任务", "总结近期完成情况").forEach { prompt ->
-                            Surface(
-                                onClick = { viewModel.updateInput(prompt) },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = BgCard,
-                                border = BorderStroke(1.dp, colors.line)
-                            ) {
-                                Text(
-                                    prompt, modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 14.dp),
-                                    color = colors.ink, fontSize = 14.sp
-                                )
-                            }
-                        }
-                    }
+                    ChatWelcome(Modifier.weight(1f), colors, viewModel::updateInput)
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         LazyColumn(
@@ -258,7 +246,7 @@ fun AiChatScreen(
                                 onClick = { followLatest = true; scrollRequest++ },
                                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = colors.ink, contentColor = BgCard
+                                    containerColor = colors.blue, contentColor = colors.onBlue
                                 )
                             ) { Text("回到最新", fontSize = 12.sp) }
                         }
@@ -307,13 +295,50 @@ fun AiChatScreen(
     }
 }
 
+private val quickPrompts = listOf(
+    "查看未完成任务" to Icons.Outlined.Checklist,
+    "安排今天的任务" to Icons.Outlined.CalendarMonth,
+    "总结近期完成情况" to Icons.Outlined.BarChart
+)
+
+@Composable
+private fun ChatWelcome(modifier: Modifier, colors: ChatColors, onPrompt: (String) -> Unit) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(44.dp).background(colors.highlight, RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Outlined.Chat, null, tint = colors.blue)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("有什么任务需要帮忙？", fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+        Spacer(Modifier.height(4.dp))
+        Text("查任务、排日程，或回顾最近的进展。", color = colors.muted, fontSize = 14.sp)
+        Spacer(Modifier.height(18.dp))
+        Surface(shape = RoundedCornerShape(13.dp), color = BgCard, border = BorderStroke(1.dp, colors.line)) {
+            Column {
+                quickPrompts.forEachIndexed { index, (prompt, icon) ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.line)
+                    Row(Modifier.fillMaxWidth().heightIn(min = 53.dp).clickable { onPrompt(prompt) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(icon, null, Modifier.size(20.dp), tint = colors.blue)
+                        Text(prompt, Modifier.weight(1f), fontSize = 15.sp, color = colors.ink)
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.muted)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConversationDrawer(
     state: AiChatState,
     colors: ChatColors,
     onSelect: (String) -> Unit,
-    onNew: () -> Unit
+    onNew: () -> Unit,
+    onClose: () -> Unit
 ) {
     val width = (LocalConfiguration.current.screenWidthDp.dp * 0.82f).coerceAtMost(360.dp)
     val today = LocalDate.now()
@@ -328,12 +353,14 @@ private fun ConversationDrawer(
     ModalDrawerSheet(
         modifier = Modifier.width(width).fillMaxHeight(),
         drawerContainerColor = BgCard,
+        drawerShape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
         windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
-        Text(
-            "会话记录", Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-            fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colors.ink
-        )
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("会话记录", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "关闭会话记录", tint = colors.muted) }
+        }
         HorizontalDivider(color = colors.line, thickness = 0.5.dp)
         if (state.conversations.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -357,13 +384,13 @@ private fun ConversationDrawer(
                             onClick = { onSelect(conversation.id) },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) colors.blue.copy(alpha = 0.09f) else BgCard,
+                            color = if (selected) colors.highlight else BgCard,
                             border = if (selected) BorderStroke(1.dp, colors.blue.copy(alpha = 0.18f)) else null
                         ) {
                             Column(Modifier.heightIn(min = 52.dp).padding(12.dp)) {
                                 Text(
                                     conversation.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                    fontSize = 14.sp, lineHeight = 21.sp, color = colors.ink,
+                                    fontSize = 14.sp, lineHeight = 21.sp, color = if (selected) colors.blue else colors.ink,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                                 if (conversation.busy) {
@@ -380,8 +407,8 @@ private fun ConversationDrawer(
             onClick = onNew,
             enabled = state.historyReady && state.loggedIn,
             modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
-            shape = RoundedCornerShape(22.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = colors.ink, contentColor = BgCard)
+            shape = RoundedCornerShape(11.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = colors.onBlue)
         ) { Text("＋ 新会话", fontSize = 14.sp) }
     }
 }
@@ -394,11 +421,12 @@ private fun ChatComposer(
     onTextChange: (String) -> Unit,
     onSend: () -> Unit
 ) {
+    var focused by remember { mutableStateOf(false) }
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+        shape = RoundedCornerShape(16.dp),
         color = BgCard,
-        border = BorderStroke(1.dp, colors.line)
+        border = BorderStroke(1.dp, if (focused) colors.blue else colors.line)
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -408,7 +436,7 @@ private fun ChatComposer(
             BasicTextField(
                 value = text,
                 onValueChange = onTextChange,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).onFocusChanged { focused = it.isFocused },
                 enabled = !busy,
                 maxLines = 5,
                 textStyle = TextStyle(color = colors.ink, fontSize = 15.sp, lineHeight = 23.sp),
@@ -429,10 +457,10 @@ private fun ChatComposer(
                 onClick = onSend,
                 enabled = !busy && text.isNotBlank(),
                 modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(11.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.ink,
-                    contentColor = BgCard,
+                    containerColor = colors.blue,
+                    contentColor = colors.onBlue,
                     disabledContainerColor = colors.soft,
                     disabledContentColor = colors.muted
                 ),
@@ -452,9 +480,10 @@ private fun ChatBubble(message: AiChatMessage, colors: ChatColors, onHeightChang
         ) {
             Surface(
                 modifier = Modifier.widthIn(max = bubbleWidth),
-                shape = RoundedCornerShape(18.dp),
-                color = if (message.fromUser) colors.soft else BgCard,
-                border = BorderStroke(1.dp, colors.line)
+                shape = if (message.fromUser) RoundedCornerShape(15.dp, 15.dp, 4.dp, 15.dp)
+                    else RoundedCornerShape(4.dp, 15.dp, 15.dp, 15.dp),
+                color = if (message.fromUser) colors.highlight else BgCard,
+                border = if (message.fromUser) null else BorderStroke(1.dp, colors.line)
             ) {
                 SelectionContainer {
                     if (message.fromUser) {

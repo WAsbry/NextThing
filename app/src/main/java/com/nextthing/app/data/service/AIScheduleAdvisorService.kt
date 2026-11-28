@@ -30,7 +30,9 @@ class AIScheduleAdvisorService @Inject constructor(
                     summary = obj.get("summary")?.asString ?: "",
                     suggestions = obj.getAsJsonArray("suggestions")
                         ?.mapNotNull { runCatching { it.asString }.getOrNull() }
-                        ?: emptyList()
+                        ?: emptyList(),
+                    todayPending = todayTasks.filter { it.status == com.nextthing.app.domain.model.TaskStatus.PENDING || it.status == com.nextthing.app.domain.model.TaskStatus.DELAYED }.sortedBy { it.dueDate },
+                    overdueCount = overdueTasks.size
                 )
             )
         } catch (e: Exception) {
@@ -46,7 +48,7 @@ class AIScheduleAdvisorService @Inject constructor(
     ): String {
         return buildString {
             appendLine("Analyze the user's task schedule in Chinese.")
-            appendLine("Look for time conflicts, priority imbalance, overload, and overdue accumulation.")
+            appendLine("Give one short, specific scheduling risk in summary, such as overlapping times. Do not repeat the full agenda or counts. Give actionable adjustments in suggestions.")
             appendLine("Return only JSON: {\"summary\":\"...\",\"suggestions\":[\"...\"]}")
             appendLine()
             appendTaskSection("Overdue tasks", overdueTasks)

@@ -4,7 +4,9 @@ import com.nextthing.app.domain.model.Task
 
 data class ScheduleAdvice(
     val summary: String,
-    val suggestions: List<String>
+    val suggestions: List<String>,
+    val todayPending: List<Task> = emptyList(),
+    val overdueCount: Int = 0
 )
 
 interface AIScheduleAdvisor {
