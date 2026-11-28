@@ -20,6 +20,8 @@ NextThing 把“任务、提醒、地点、复盘”放进一个个人执行流�
 
 ### 页面预览
 
+[在 Figma 查看完整实机界面与组件切片](https://www.figma.com/design/a9f7pHofm55Le7nq6cvNjf/NextThingUI?node-id=533-2) · 10 个功能模块，26 张实机截图，17 个组件切片。
+
 | 首页 | 创建任务 |
 |:---:|:---:|
 | [<img src="docs/screenshots/home.jpg" width="300" alt="首页，展示今日进度和待办任务">](docs/screenshots/home.jpg) | [<img src="docs/screenshots/create-task.jpg" width="300" alt="创建任务，展示语音输入、键盘切换和 AI 自动解析">](docs/screenshots/create-task.jpg) |
